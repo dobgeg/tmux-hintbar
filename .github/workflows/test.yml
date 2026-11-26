@@ -21,7 +21,7 @@ jobs:
 
       - name: shellcheck and unit tests
         run: |
-          shellcheck hintbar.tmux scripts/clip.sh tests/*.sh
+          shellcheck hintbar.tmux scripts/*.sh tests/*.sh
           python3 -m unittest discover -s tests
 
       - name: Smoke tests

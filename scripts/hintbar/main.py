@@ -14,7 +14,7 @@ import sys
 import time
 
 from . import layout
-from .keys import PANE_MODES, Bind, ConfigError, Hint, Parser, Table, pretty_key
+from .keys import PANE_MODES, Bind, ConfigError, Hint, Parser, Table, key_parts, pretty_key
 from .style import (C, GLYPHS, PALETTE, Shapes, ThemeError, cols, find_theme, is_colour,
                     load_theme, theme_dirs, theme_names)
 from .tmux import RS, US, Script, State, last_field, read_keys, run, show, tmux
@@ -46,6 +46,7 @@ NAMES = '''
   status-format[0] status-format[1] status-format[2] status-format[3]
   status-format[4] @hintbar-was-pane-border-tail @hintbar-made
   @hintbar-pages @hintbar-was-bind-page-next @hintbar-was-bind-page-prev @hintbar-stock-line
+  @hintbar-edit-key
 '''.split() + TAKEN + ['@hintbar-was-' + o for o in TAKEN]
 
 # Written last, from what the run itself bound, so left out of the input
@@ -56,7 +57,7 @@ RECORDS = ('@hintbar-inputs', '@hintbar-warnings', '@hintbar-user-binds',
 # re-render when one of these @hintbar options (or the prefix) changes
 LIVE = ('keys|style|glyphs|theme|panes|bar-bg|key-fg|block-bg|block-fg|lines|preview|'
         'icons|markers|extra-vi|reload|mouse|clipboard|status-style|window-bg|clock|'
-        'toggle-key|pages|line')
+        'toggle-key|edit-key|pages|line')
 
 # options earlier versions had, now only warned about
 GONE = ('@hintbar-row', '@hintbar-preview-first', '@hintbar-dividers')
@@ -358,6 +359,7 @@ class Run:
             p.parse(os.path.join(DIR, 'defaults.conf'))
             if self.extra_vi == 'on':
                 p.parse(os.path.join(DIR, 'defaults-vi.conf'))
+            self.edit_key(p)
             if os.access(self.keys_file, os.R_OK):
                 p.parse(self.keys_file)
         except ConfigError as e:
@@ -371,6 +373,47 @@ class Run:
                 'prefix', self.now['@hintbar-toggle-key'], '', "- Show or hide hintbar's hints",
                 "if-shell -F '#{==:#{@hintbar-line},off}' 'set-option -g @hintbar-line on' "
                 "'set-option -g @hintbar-line off'", False, '@hintbar-toggle-key'))
+
+    def edit_key(self, p):
+        """@hintbar-edit-key KEY: prefix KEY opens the pane's whole scrollback
+        in $VISUAL or $EDITOR, in a popup laid over the pane (like zellij's
+        EditScrollback); quitting the editor returns to the pane. A soft bind
+        line like hintbar's own files' (free, stock or still ours), read
+        before the keys file, so a keys file binding the key wins and drops
+        the EDIT hint. The file is mktemp's (only you can read it) and is
+        removed when the editor exits."""
+        key = self.now['@hintbar-edit-key']
+        self.edit_bind = None
+        if not key:
+            return
+        # scripts/edit.sh picks the editor and opens it at the line under the
+        # copy-mode cursor (else the shell's): its row, as capture-pane counts
+        # them. tmux 3.3 brought popup borders, their style and title.
+        end = ('#{?#{==:#{pane_mode},copy-mode},'
+               '#{e|-:#{copy_cursor_y},#{scroll_position}},#{cursor_y}}')
+        style = ('fg=%s,bold' % self.pal['prefix'].replace('#', '##')) if self.v >= 303 else ''
+        sh = ("'%s/scripts/edit.sh' '#{pane_id}' '#{client_name}' '%s' '%s'"
+              % (DIR.replace('#', '##'), end, style))
+        # "- note": the note for prefix ?; edit_hint() adds the hint if it binds
+        self.edit_bind = Bind('prefix', key, '', "- Edit this pane's scrollback in your editor",
+                              'run-shell "%s"' % sh, True, os.path.join(DIR, '@hintbar-edit-key'))
+        self.edit_shown = p.hint(pretty_key(key), 'EDIT', 0)
+        p.binds.append(self.edit_bind)
+
+    def edit_hint(self):
+        """The EDIT hint, after COPY (else last), only if bind_lines() bound
+        the edit key: a key the user bound in tmux.conf keeps theirs, and the
+        bar mustn't claim it. A keys file that names the key drops it too."""
+        prefix = self.tables.get('prefix')
+        if not self.edit_bind or self.edit_bind not in self.ub_try or prefix is None:
+            return
+        key = self.edit_shown.key
+        if any(key in key_parts(h.key) for h in prefix.hints):
+            return
+        at = next((i + 1 for i, h in enumerate(prefix.hints) if h.key in ('[', 'v')),
+                  len(prefix.hints))
+        prefix.hints.insert(at, self.edit_shown._replace(group=prefix.hints[at - 1].group
+                                                         if at else 0))
 
     # ── bind lines ────────────────────────────────────────────────────
     # Bind lines are bound on every run. @hintbar-user-binds records what
@@ -970,6 +1013,7 @@ def main():
         r.own_bindings()
         r.parse()
         r.bind_lines()
+        r.edit_hint()
         r.preview()
         r.page_keys()
         r.fit()

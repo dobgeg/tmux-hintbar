@@ -115,6 +115,7 @@ Set these in `~/.tmux.conf` above the plugin line, or live with `set -g`.
 | `@hintbar-markers` | `on` | ZOOM, SYNC, MARKED and mouse markers by the clock |
 | `@hintbar-extra-vi` | `off` | vim-style keys and vi copy mode |
 | `@hintbar-toggle-key` | | a key after the prefix that turns `@hintbar-line` off and on, e.g. `h` |
+| `@hintbar-edit-key` | | a key after the prefix that opens the pane's scrollback in your editor (see [Editing the scrollback](#editing-the-scrollback)), e.g. `e` |
 | `@hintbar-keys` | `~/.config/tmux-hintbar/keys.conf` | your keys file |
 | `@hintbar-clock` | `%a %b %d  %H:%M` | the clock, in `strftime` format; each part (split at two spaces) gets its own segment |
 | `@hintbar-bar-bg`, `@hintbar-key-fg`, `@hintbar-block-bg`, `@hintbar-block-fg`, `@hintbar-window-bg` | from the theme | override single colours |
@@ -204,6 +205,34 @@ hintbar draws on tmux's second status line only while `status-format[1]`
 is tmux's own or hintbar's. If you've set it yourself, hintbar leaves it
 alone and says so; `set -gu status-format[1]` and a reload (`prefix` +
 <kbd>r</kbd>) hand it back.
+
+### Editing the scrollback
+
+Like zellij's EditScrollback: pick a key, then press it after the prefix to
+open everything the pane has printed in your editor, to search, copy or
+save it. The editor opens in a popup over the pane, which keeps running
+underneath, at the line you were on: the copy-mode cursor's if you're
+scrolled back, else the bottom. Quit the editor to get back to the pane.
+
+```tmux
+set -g @hintbar-edit-key e
+```
+
+Nothing is bound unless you set it, and `e` is free after the prefix in
+stock tmux. Unlike the toggle key, it only takes a key that's free, stock
+or still hintbar's, so a binding of your own stays; a `bind` line in your
+keys file for the same key wins too. The popup has a border and title on tmux 3.3 and newer.
+
+The editor is `$VISUAL`, else `$EDITOR`, else the first of nvim, vim, nano
+or vi you have. It has to run in the terminal: one that opens a window of its
+own (gedit, VS Code, Kate…) is skipped for the next, and Emacs gets `-nw`.
+tmux reads these from its own environment, set when the server started, not
+from your shell's: to change the editor while tmux runs, use
+`tmux setenv -g EDITOR nano`.
+
+Scrollback can hold things you've typed, like passwords. The copy goes to a
+file only you can read (made by `mktemp`, in `$TMPDIR` or `/tmp`), which is
+deleted when the editor exits.
 
 ### Your own keys
 
