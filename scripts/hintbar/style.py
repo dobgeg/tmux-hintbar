@@ -39,12 +39,19 @@ def theme_dirs(xdg, plugin_dir):
     return [os.path.join(xdg, 'tmux-hintbar', 'themes'), os.path.join(plugin_dir, 'themes')]
 
 
+# names themes had before they were named by flavor
+THEME_ALIASES = {'catppuccin': 'catppuccin-mocha', 'gruvbox': 'gruvbox-dark',
+                 'tokyonight': 'tokyonight-night'}
+
+
 def find_theme(name, dirs):
-    """Path of theme NAME's file, the user's first; None if there's none."""
-    for d in dirs:
-        p = os.path.join(d, name + '.conf')
-        if os.access(p, os.R_OK):
-            return p
+    """Path of theme NAME's file, the user's first; None if there's none. A
+    theme's old name finds it under its new one, unless a file has it."""
+    for n in (name, THEME_ALIASES.get(name)):
+        for d in dirs if n else ():
+            p = os.path.join(d, n + '.conf')
+            if os.access(p, os.R_OK):
+                return p
     return None
 
 

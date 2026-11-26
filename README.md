@@ -12,7 +12,7 @@ show keys for the mode you're in.
   other modes each get their own row
 - NORMAL leads with the session-level keys (detach, help, command, reload);
   after the prefix, pane and window controls come first
-- Four shapes (`plain`, `pill`, `slant`, `arrow`) and seven themes
+- Four shapes (`plain`, `pill`, `slant`, `arrow`) and fourteen themes, dark and light
 - Bind keys and describe them in one file, so the bar always tells the truth
 - Every key on one line: <kbd>Tab</kbd> after the prefix pages through the
   ones that don't fit
@@ -70,7 +70,7 @@ things to try, each one line in `~/.tmux.conf` (or typed after `prefix` +
 
 ```tmux
 set -g @hintbar-style arrow       # the zellij look (needs a Powerline or Nerd Font)
-set -g @hintbar-theme catppuccin  # or dracula, gruvbox, nord, tokyonight, solarized-dark/-light
+set -g @hintbar-theme catppuccin-mocha  # or gruvbox-light, tokyonight-day… (see Themes)
 set -g @hintbar-toggle-key h      # prefix + h hides and shows the hints
 set -g @hintbar-extra-vi on       # vim-style keys for panes, windows and copy mode
 ```
@@ -140,9 +140,19 @@ Font, the icons show as boxes: `set -g @hintbar-icons off`.
 
 ### 🎨 Themes
 
-`catppuccin`, `dracula`, `gruvbox`, `nord`, `solarized-dark`,
-`solarized-light`, `tokyonight`. Without a theme, hintbar uses your
-terminal's own colours.
+| family | dark | light |
+| --- | --- | --- |
+| Catppuccin | `catppuccin-mocha`, `catppuccin-macchiato`, `catppuccin-frappe` | `catppuccin-latte` |
+| Gruvbox | `gruvbox-dark` | `gruvbox-light` |
+| Solarized | `solarized-dark` | `solarized-light` |
+| Tokyo Night | `tokyonight-night`, `tokyonight-storm`, `tokyonight-moon` | `tokyonight-day` |
+| Dracula | `dracula` | |
+| Nord | `nord` | |
+
+Each is the scheme's own palette, with keys, labels and badges kept at
+4.5:1 or better. The old names `catppuccin`, `gruvbox` and `tokyonight` still
+work (mocha, dark, night). Without a theme, hintbar uses your terminal's own
+colours.
 
 <details>
 <summary>Making your own theme</summary>

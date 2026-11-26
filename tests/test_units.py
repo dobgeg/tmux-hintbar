@@ -10,7 +10,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 
 from hintbar import layout  # noqa: E402
 from hintbar.keys import ConfigError, Parser, key_parts, pretty_key  # noqa: E402
-from hintbar.style import PALETTE, Shapes, esc, is_colour  # noqa: E402
+from hintbar.style import (PALETTE, Shapes, esc, find_theme, is_colour,  # noqa: E402
+                           load_theme, theme_names)
 from hintbar.tmux import RS, US, legacy, parse_bound, quote, unescape_key  # noqa: E402
 
 PLUGIN = '/plugin'
@@ -102,6 +103,33 @@ class Style(unittest.TestCase):
             self.assertTrue(is_colour(ok), ok)
         for bad in ('colour256', '#abc', 'reddish', ''):
             self.assertFalse(is_colour(bad), bad)
+
+
+def contrast(a, b):
+    def lum(h):
+        c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+THEMES = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'themes')
+
+
+class Themes(unittest.TestCase):
+    def test_every_theme_reads_at_4_5(self):
+        # keys and labels on the hint shapes, badge text on every badge
+        for name in theme_names([THEMES]):
+            t = load_theme(find_theme(name, [THEMES]))
+            for fg, bg in (('label', 'block'), ('key', 'block'), ('label', 'prefix'),
+                           ('label', 'copy'), ('label', 'window'), ('label', 'other')):
+                self.assertGreaterEqual(round(contrast(t[fg], t[bg]), 1), 4.5,
+                                        '%s: %s on %s' % (name, fg, bg))
+
+    def test_old_names_find_the_flavor(self):
+        self.assertTrue(find_theme('gruvbox', [THEMES]).endswith('gruvbox-dark.conf'))
+        self.assertIsNone(find_theme('nosuch', [THEMES]))
 
 
 class Layout(unittest.TestCase):
