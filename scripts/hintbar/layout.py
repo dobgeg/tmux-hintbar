@@ -13,32 +13,25 @@ BRANCH_MAX = 4000  # bytes; tmux refuses a single command over ~16KB
 
 
 class Fit:
-    """Lays one table's hints on one line.
+    """Lays one table's hints, WIDTHS columns each, on one line."""
 
-    widths, groups  per hint: columns, and --- group (a divider of DIV_W
-                    columns goes between groups)
-    """
-
-    def __init__(self, widths, groups, div_w):
-        self.widths, self.groups, self.div_w = widths, groups, div_w
+    def __init__(self, widths):
+        self.widths = widths
 
     def fill(self, cap, res, idx=None):
         """Lay the hints (or only those in IDX, in order) on a line of CAP
-        columns, RES kept free at its end. Returns (the line as hint indexes
-        with a D suffix where a divider goes, whether all fit, the smallest
-        wider cap at which any choice here flips: every width below it gives
-        this same layout, so the search skips straight there, and the set of
-        hints placed)."""
+        columns, RES kept free at its end. Returns (the line as hint indexes,
+        whether all fit, the smallest wider cap at which any choice here
+        flips: every width below it gives this same layout, so the search
+        skips straight there, and the set of hints placed)."""
         idx = range(len(self.widths)) if idx is None else idx
         line, placed = '', set()
-        used, last, every, nxt = 0, -1, True, NEVER
+        used, every, nxt = 0, True, NEVER
         for i in idx:
-            d, cost = '', self.widths[i]
-            if last >= 0 and self.groups[i] != last:
-                d, cost = 'D', cost + self.div_w
+            cost = self.widths[i]
             if used + cost + res <= cap:
-                line += '%d%s ' % (i, d)
-                used, last = used + cost, self.groups[i]
+                line += '%d ' % i
+                used += cost
                 placed.add(i)
             else:
                 nxt = min(nxt, used + cost + res)
@@ -122,15 +115,11 @@ class Fit:
             w = nxt
 
 
-def layout_format(line, kind, refs, div, more, mark=''):
-    """The format for one laid-out line: each hint's option, dividers
-    where marked, then the … if hints are hidden, or the page's MARK (a
-    " 2/5 Tab" in the … style) if they page."""
-    s = ''
-    for p in line.split():
-        if p.endswith('D'):
-            s, p = s + div, p[:-1]
-        s += '#{E:' + refs[int(p)] + '}'
+def layout_format(line, kind, refs, more, mark=''):
+    """The format for one laid-out line: each hint's option, then the … if
+    hints are hidden, or the page's MARK (a " 2/5 Tab" in the … style) if
+    they page."""
+    s = ''.join('#{E:' + refs[int(p)] + '}' for p in line.split())
     if kind == 'some':
         return s + more
     if kind == 'page':

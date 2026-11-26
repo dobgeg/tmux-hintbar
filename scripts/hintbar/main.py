@@ -17,7 +17,7 @@ from . import layout
 from .keys import PANE_MODES, Bind, ConfigError, Hint, Parser, Table, pretty_key
 from .style import (C, GLYPHS, PALETTE, Shapes, ThemeError, cols, find_theme, is_colour,
                     load_theme, theme_dirs, theme_names)
-from .tmux import RS, US, Script, State, last_field, read_keys, show, tmux
+from .tmux import RS, US, Script, State, last_field, read_keys, run, show, tmux
 
 PKG = os.path.dirname(os.path.abspath(__file__))
 DIR = os.path.dirname(os.path.dirname(PKG))
@@ -45,7 +45,7 @@ NAMES = '''
   @hintbar-was-copy-command @hintbar-was-bind-paste @hintbar-was-paste-old
   status-format[0] status-format[1] status-format[2] status-format[3]
   status-format[4] @hintbar-was-pane-border-tail @hintbar-made
-  @hintbar-pages @hintbar-was-bind-page-next @hintbar-was-bind-page-prev
+  @hintbar-pages @hintbar-was-bind-page-next @hintbar-was-bind-page-prev @hintbar-stock-line
 '''.split() + TAKEN + ['@hintbar-was-' + o for o in TAKEN]
 
 # Written last, from what the run itself bound, so left out of the input
@@ -54,14 +54,20 @@ RECORDS = ('@hintbar-inputs', '@hintbar-warnings', '@hintbar-user-binds',
            '@hintbar-user-binds-n', '@hintbar-was-bind-')
 
 # re-render when one of these @hintbar options (or the prefix) changes
-LIVE = ('keys|style|glyphs|theme|panes|bar-bg|key-fg|block-bg|block-fg|row|lines|preview|'
-        'preview-first|icons|dividers|markers|extra-vi|reload|mouse|clipboard|status-style|'
-        'window-bg|clock|toggle-key|hidden|pages|line|lines')
+LIVE = ('keys|style|glyphs|theme|panes|bar-bg|key-fg|block-bg|block-fg|lines|preview|'
+        'icons|markers|extra-vi|reload|mouse|clipboard|status-style|window-bg|clock|'
+        'toggle-key|pages|line')
+
+# options earlier versions had, now only warned about
+GONE = ('@hintbar-row', '@hintbar-preview-first', '@hintbar-dividers')
 
 # hooks the old auto lines set (size, attach, pane mode changes), still
 # unset so an upgrade leaves none behind
 RESIZE_HOOKS = ('client-resized', 'client-attached', 'pane-mode-changed',
                 'window-pane-changed', 'session-window-changed', 'client-session-changed')
+
+# NORMAL's preview of the prefix row leads with these, then the rest in order
+PREVIEW_FIRST = ('d', '?', ':', 'r')
 
 ICON_MOUSE, ICON_DATE, ICON_TIME = '\U000f037d', '\U000f00ed', '\U000f0150'  # Nerd Fonts 3
 
@@ -239,15 +245,15 @@ class Run:
         self.icons = icons
 
     def line_settings(self):
-        """The hint line, on status line ROW: @hintbar-line off leaves only
-        the badge, window list and clock. It replaced @hintbar-lines (0 to 4
-        or auto), still read when @hintbar-line isn't set: 0 is off, and
-        more lines gave way to paging with prefix Tab."""
+        """The hint line, status line 1: @hintbar-line off leaves only the
+        badge, window list and clock. It replaced @hintbar-lines (0 to 4 or
+        auto), still read when @hintbar-line isn't set: 0 is off, and more
+        lines gave way to paging with prefix Tab."""
         opt = self.opt
-        try:
-            self.row = int(opt('@hintbar-row', '1'))
-        except ValueError:
-            raise Stop("@hintbar-row should be a number, not '%s'" % self.now['@hintbar-row'])
+        for name in GONE:
+            if self.now[name]:
+                self.warn("%s is no longer used; remove it from your config (set -gu %s)"
+                          % (name, name))
         line, old = opt('@hintbar-line'), opt('@hintbar-lines')
         if not line and old:
             line = 'off' if old == '0' else 'on'
@@ -258,8 +264,19 @@ class Run:
             self.warn("@hintbar-line should be on or off, not '%s'; using on" % line)
             line = 'on'
         self.nlines = 1 if line == 'on' else 0
-        # @hintbar-hidden (the toggle key) keeps the layout but shows no line
-        self.shown = 0 if self.now['@hintbar-hidden'] else self.nlines
+        # line 1 only while it's tmux's stock line, hintbar's own, or empty
+        # (set -gu leaves an array option's entry empty, not stock)
+        cur = self.now['status-format[1]']
+        self.stock = self.stock_lines() or [None, None]
+        if (self.nlines and self.stock[1] is not None and cur not in (self.stock[1], '') and
+                '@hintbar-row-' not in cur):
+            self.warn("status-format[1] is your own, so hintbar shows no hint line; "
+                      "set -gu status-format[1] gives it to hintbar")
+            self.nlines = 0
+        self.shown = self.nlines
+        # the old toggle's state: the toggle key now flips @hintbar-line
+        if self.now['@hintbar-hidden']:
+            self.script('set-option', '-gu', '@hintbar-hidden')
         self.extra_vi = opt('@hintbar-extra-vi', 'off')
         self.reload = opt('@hintbar-reload', 'on')
         pages = opt('@hintbar-pages', 'on')
@@ -346,14 +363,14 @@ class Run:
         except ConfigError as e:
             raise Stop(str(e))
         self.tables, self.binds = p.tables, p.binds
-        # @hintbar-toggle-key KEY binds prefix KEY to hide and show the
-        # hint lines. It goes first, so a keys file binding the same key
+        # @hintbar-toggle-key KEY binds prefix KEY to turn @hintbar-line
+        # off and on. It goes first, so a keys file binding the same key
         # wins, and is undone like a removed bind line when unset.
         if self.now['@hintbar-toggle-key']:
             self.binds.insert(0, Bind(
                 'prefix', self.now['@hintbar-toggle-key'], '', "- Show or hide hintbar's hints",
-                "if-shell -F '#{@hintbar-hidden}' 'set-option -gu @hintbar-hidden' "
-                "'set-option -g @hintbar-hidden on'", False, '@hintbar-toggle-key'))
+                "if-shell -F '#{==:#{@hintbar-line},off}' 'set-option -g @hintbar-line on' "
+                "'set-option -g @hintbar-line off'", False, '@hintbar-toggle-key'))
 
     # ── bind lines ────────────────────────────────────────────────────
     # Bind lines are bound on every run. @hintbar-user-binds records what
@@ -396,6 +413,25 @@ class Run:
         self.script('set-option', '-g', '@hintbar-stock', RS.join(
             [self.now['version']] + [tk + US + c for tk, c in sorted(stock.items())]))
         return stock
+
+    def stock_lines(self):
+        """tmux's stock status-format[0] and [1], which differ by version:
+        cached per version in @hintbar-stock-line, else read from a
+        server-less tmux in a private directory. None if they can't be read."""
+        cached = self.now['@hintbar-stock-line'].split(RS)
+        if len(cached) == 3 and cached[0] == self.now['version']:
+            return cached[1:]
+        import tempfile  # only until the stock lines are cached
+        with tempfile.TemporaryDirectory(prefix='hintbar-stock.') as d:
+            rc, out, _ = run(['tmux', '-S', os.path.join(d, 's'), '-f', '/dev/null',
+                              'start-server', ';', 'show-options', '-gv', 'status-format[0]',
+                              ';', 'show-options', '-gv', 'status-format[1]'])
+        lines = out.rstrip('\n').split('\n')
+        if rc or len(lines) != 2:
+            return None
+        self.script('set-option', '-g', '@hintbar-stock-line',
+                    RS.join([self.now['version']] + lines))
+        return lines
 
     def bind_lines(self):
         """Queue the bind lines and the restores for removed ones; returns
@@ -460,27 +496,21 @@ class Run:
         prefix = tables.get('prefix')
         lead_w = cols(self.pfx_shown)
         if self.opt('@hintbar-preview', 'on') == 'on' and prefix and prefix.hints:
-            # @hintbar-preview-first leads as its own group, then the prefix row
-            first, placed = [], set()
-            for fk in self.opt('@hintbar-preview-first', 'd ? : r').split():
+            # session-level keys first, then the prefix row in its own order
+            first = []
+            for fk in PREVIEW_FIRST:
                 i = next((i for i, h in enumerate(prefix.hints)
-                          if h.key == fk and i not in placed), None)
+                          if h.key == fk and i not in first), None)
                 if i is not None:
                     first.append(i)
-                    placed.add(i)
-            order = first + [i for i in range(len(prefix.hints)) if i not in placed]
-            bump = 1 if first else 0
-            pv = [prefix.hints[i]._replace(group=0 if j < len(first) else
-                                           prefix.hints[i].group + bump)
-                  for j, i in enumerate(order)]
-            top = max([0] + [h.group for h in pv])
+            order = first + [i for i in range(len(prefix.hints)) if i not in first]
             # reuse the prefix row's hint options rather than copying them
             root.refs = (['@hintbar-hint-root-0'] +
                          ['@hintbar-hint-prefix-%d' % i for i in order] +
                          ['@hintbar-hint-root-%d' % (i + 1 + len(order)) for i in range(len(own))])
             lead = s.lead('{prefix} +')
-            root.hints = ([Hint(lead, '', lead_w + 4, 0)] + pv +  # " Ctrl-b + "
-                          [h._replace(group=h.group + top + 1) for h in own])
+            root.hints = ([Hint(lead, '', lead_w + 4, 0)] +  # " Ctrl-b + "
+                          [prefix.hints[i] for i in order] + own)
         else:
             root.hints = [Hint(s.item('{prefix}', 'PREFIX'),
                                '', lead_w + cols('PREFIX') + 5 + s.glyphs, 0)] + own
@@ -490,10 +520,7 @@ class Run:
         """Write each table's hint options and its layout searches, unless
         the parsed hints and line settings match the last run's."""
         q, s, tables = self.script, self.shapes, self.tables
-        div_w, div = 0, ''
-        if self.opt('@hintbar-dividers', 'off') == 'on':
-            div_w, div = 2, '#[fg=%s%sbg=%s] │' % (self.pal['muted'], C, s.bar_bg)
-        h = hashlib.sha1(repr((self.nlines, self.shown, self.row, div_w, s.text_fg,
+        h = hashlib.sha1(repr((self.nlines, self.shown, s.text_fg,
                                self.pages, self.page_mark,
                                self.pal['muted'], s.bar_bg,
                                [(t.name, t.hints, t.badge, t.badge_bg) for t in tables.values()])
@@ -504,7 +531,7 @@ class Run:
                     h.update(fh.read())
         self.fp = h.hexdigest()
         self.cached = self.fp == self.now['@hintbar-fingerprint'] and (
-            not self.shown or '@hintbar-row-' in self.now['status-format[%d]' % self.row])
+            not self.shown or '@hintbar-row-' in self.now['status-format[1]'])
         self.rows = {}  # table -> the row option's format
         self.made = []  # every hint and layout option this run sets
         if self.cached:
@@ -526,12 +553,12 @@ class Run:
                 # a shared option is written with its own table
                 if o.startswith('@hintbar-hint-%s-' % t.name):
                     spill(o, hint.fmt)
-            fit = layout.Fit([h.width for h in t.hints], [h.group for h in t.hints], div_w)
+            fit = layout.Fit([h.width for h in t.hints])
             if t.name == 'prefix' and self.paging:
-                self.fit_pages(t, fit, refs, div, more, spill, dump)
+                self.fit_pages(t, fit, refs, more, spill, dump)
                 continue
             lays = fit.layouts(2)
-            fmts = [layout.layout_format(line, kind, refs, div, more) for _, kind, line in lays]
+            fmts = [layout.layout_format(line, kind, refs, more) for _, kind, line in lays]
             if dump:
                 for (w, _, _), f in zip(lays, fmts):
                     dump.write('%s\t%d\t%s\n' % (t.name, w, f))
@@ -543,7 +570,7 @@ class Run:
         if dump:
             dump.close()
 
-    def fit_pages(self, t, fit, refs, div, more, spill, dump):
+    def fit_pages(self, t, fit, refs, more, spill, dump):
         """fit() for the prefix row's pages: a width search per page, and a
         row that picks the page from @hintbar-tab, the page count at this
         width and whether a key came after the last Tab."""
@@ -558,7 +585,7 @@ class Run:
                               '#{e|m:#{@hintbar-tab},#{E:%s-pages}},0}' % name)
         opts = []
         for p, lays in enumerate(pages):
-            fmts = [layout.layout_format(line, kind, refs, div, more, mark)
+            fmts = [layout.layout_format(line, kind, refs, more, mark)
                     for _, kind, line, mark in lays]
             if dump:
                 for (w, _, _, _), f in zip(lays, fmts):
@@ -658,7 +685,7 @@ class Run:
         if not own:
             return
         # status takes on, off or 2-5; tmux rejects 1
-        n = self.row + self.shown
+        n = 1 + self.shown
         q('set-option', '-g', 'status', str(n) if n > 1 else 'on')
         q('set-option', '-g', '@hintbar-was-status', str(n) if n > 1 else 'on')
 
@@ -849,7 +876,7 @@ class Run:
         # the badge is still wanted with no hint line
         row, badge = self.assemble()
         if self.shown:
-            name = 'status-format[%d]' % self.row
+            name = 'status-format[1]'
             q('set-option', '-g', name, '#[align=left,fill=%s]%s' % (s.bar_bg, row))
             self.made.append(name)
         q('set-option', '-g', '@hintbar-badge', badge)
@@ -859,8 +886,16 @@ class Run:
             if re.match(r'^@hintbar-(hint|layout|tree|row)-', o) and o not in made:
                 q('set-option', '-gu', o)
         for o in self.now['@hintbar-made'].split():
-            if o.startswith('status-format') and o not in made:
-                q('set-option', '-gu', o)
+            # only lines still holding hintbar's rows: one the user has set
+            # since is theirs. Lines 0 and 1 (the old @hintbar-row 0 used 0)
+            # go back to tmux's own; the rest were empty.
+            if (o.startswith('status-format') and o not in made and
+                    '@hintbar-row-' in self.now.get(o, '')):
+                n = int(o[len('status-format['):-1])
+                if n < 2 and self.stock[n] is not None:
+                    q('set-option', '-g', o, self.stock[n])
+                else:
+                    q('set-option', '-gu', o)
         q('set-option', '-g', '@hintbar-made',
           ' '.join(o for o in self.made if o.startswith('status-format')))
         q('set-option', '-g', '@hintbar-fingerprint', self.fp)

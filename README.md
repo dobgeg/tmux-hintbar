@@ -87,7 +87,7 @@ config always wins, and each can be turned off:
 | change | to turn it off |
 | --- | --- |
 | a styled status bar: colours, window list, mode badge, clock | `@hintbar-status-style off` |
-| a second status line for the hints | `@hintbar-row 0` (hints replace tmux's own line) |
+| a second status line for the hints, while tmux's `status-format[1]` is stock | `@hintbar-line off` |
 | mouse support | `@hintbar-mouse off` |
 | copying and middle-click pasting shared with your desktop (see below) | `@hintbar-clipboard off` |
 | `prefix` + <kbd>r</kbd> reloads your config | `@hintbar-reload off` |
@@ -110,14 +110,11 @@ Set these in `~/.tmux.conf` above the plugin line, or live with `set -g`.
 | `@hintbar-theme` | | a colour palette (see [Themes](#-themes)) |
 | `@hintbar-line` | `on` | the hint line; `off` leaves the badge, windows, markers and clock |
 | `@hintbar-pages` | `on` | <kbd>Tab</kbd> after the prefix pages through the hints that don't fit (see [Paging](#paging)) |
-| `@hintbar-row` | `1` | the status line the hints go on |
 | `@hintbar-preview` | `on` | NORMAL previews the prefix row after `Ctrl-b +` |
-| `@hintbar-preview-first` | `d ? : r` | keys NORMAL's preview shows first, before the prefix row's own order |
 | `@hintbar-icons` | `auto` | Nerd Font icons by the markers and clock: on for `pill`, `slant` and `arrow` |
-| `@hintbar-dividers` | `off` | a `│` between groups of hints (see `---` in [Your own keys](#your-own-keys)) |
 | `@hintbar-markers` | `on` | ZOOM, SYNC, MARKED and mouse markers by the clock |
 | `@hintbar-extra-vi` | `off` | vim-style keys and vi copy mode |
-| `@hintbar-toggle-key` | | a key that hides and shows the hints after the prefix, e.g. `h` |
+| `@hintbar-toggle-key` | | a key after the prefix that turns `@hintbar-line` off and on, e.g. `h` |
 | `@hintbar-keys` | `~/.config/tmux-hintbar/keys.conf` | your keys file |
 | `@hintbar-clock` | `%a %b %d  %H:%M` | the clock, in `strftime` format; each part (split at two spaces) gets its own segment |
 | `@hintbar-bar-bg`, `@hintbar-key-fg`, `@hintbar-block-bg`, `@hintbar-block-fg`, `@hintbar-window-bg` | from the theme | override single colours |
@@ -195,12 +192,18 @@ hide and show the hint line, then press it after the prefix:
 set -g @hintbar-toggle-key h
 ```
 
+The key flips `@hintbar-line`, so to drop the hint line for good, put
+`set -g @hintbar-line off` in your config instead. Either way the status
+bar becomes a single line, with the mode badge, windows, markers and clock.
+
 Nothing is bound unless you set it. The key takes over whatever it did
 before, and gets that back if you remove the option; a `bind` line in your
-keys file for the same key wins. The mode badge, clock and markers stay.
+keys file for the same key wins.
 
-To drop the hint line for good, `set -g @hintbar-line off`. The status bar
-stays a single line, with the mode badge, windows, markers and clock.
+hintbar draws on tmux's second status line only while `status-format[1]`
+is tmux's own or hintbar's. If you've set it yourself, hintbar leaves it
+alone and says so; `set -gu status-format[1]` and a reload (`prefix` +
+<kbd>r</kbd>) hand it back.
 
 ### Your own keys
 
@@ -244,8 +247,8 @@ hint for a key you've used; `[prefix]` replaces them all.
 - `{prefix}` shows your prefix (`Ctrl-b`), `{mouse}` shows `ON` or `OFF`,
   and `{send-prefix}` (as a key) is whichever key sends the prefix on.
 - Order is priority: when a row doesn't fit, hints are taken in order and
-  any that don't fit are skipped. A line with just `---` starts a new group,
-  with a `│` between groups if `@hintbar-dividers` is on.
+  any that don't fit are skipped. Lines with just `---` are allowed, for
+  your own grouping, and don't show.
 - `#` starts a comment; write a key that starts with `#` as `\#`.
 - If you bind a key in `tmux.conf` yourself afterwards, yours stays.
 

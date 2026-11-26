@@ -107,36 +107,34 @@ class Style(unittest.TestCase):
 class Layout(unittest.TestCase):
     def test_priority_and_more(self):
         # three 10-column hints: narrow terminals drop from the end
-        lays = layout.Fit([10, 10, 10], [0, 0, 0], 0).layouts(2)
+        lays = layout.Fit([10, 10, 10]).layouts(2)
         self.assertEqual(lays, [(0, 'some', ''), (12, 'some', '0 '), (22, 'some', '0 1 '),
                                 (30, 'all', '0 1 2 ')])
 
     def test_line_takes_what_still_fits(self):
         # a wide hint can't hide a narrow one after it
-        line = layout.Fit([5, 50, 5], [0, 0, 0], 0).fill(20, 0)[0]
+        line = layout.Fit([5, 50, 5]).fill(20, 0)[0]
         self.assertEqual(line, '0 2 ')
-
-    def test_dividers_between_groups(self):
-        line = layout.Fit([5, 5], [0, 1], 2).fill(20, 0)[0]
-        self.assertEqual(line, '0 1D ')
-        fmt = layout.layout_format('0 1D ', 'all', ['@a', '@b'], '|', '…')
-        self.assertEqual(fmt, '#{E:@a}|#{E:@b}')
 
     def test_pages(self):
         # four 10-column hints on a 30-column line: two per page, each page
         # keeping room for its mark
-        pages, counts = layout.Fit([10, 10, 10, 10], [0, 0, 0, 0], 0).paged(' Tab')
+        pages, counts = layout.Fit([10, 10, 10, 10]).paged(' Tab')
         self.assertEqual(counts[-1], (40, 1))
         n = next(c for w, c in reversed(counts) if w <= 30)
         at30 = [next(e for e in reversed(p) if e[0] <= 30) for p in pages[:n]]
         self.assertEqual([(k, line, m) for _, k, line, m in at30],
                          [('page', '0 1 ', ' 1/2 Tab'), ('page', '2 3 ', ' 2/2 Tab')])
-        fmt = layout.layout_format('2 3 ', 'page', ['@a', '@b', '@c', '@d'], '', ' …',
-                                   ' 2/2 Tab')
+        fmt = layout.layout_format('2 3 ', 'page', ['@a', '@b', '@c', '@d'], ' …', ' 2/2 Tab')
         self.assertEqual(fmt, '#{E:@c}#{E:@d} 2/2 Tab')
 
+    def test_format(self):
+        self.assertEqual(layout.layout_format('0 1 ', 'all', ['@a', '@b'], ' …'),
+                         '#{E:@a}#{E:@b}')
+        self.assertEqual(layout.layout_format('0 ', 'some', ['@a', '@b'], ' …'), '#{E:@a} …')
+
     def test_pages_fit_on_one(self):
-        kind, pages, _ = layout.Fit([10, 10], [0, 0], 0).pages(30)
+        kind, pages, _ = layout.Fit([10, 10]).pages(30)
         self.assertEqual((kind, pages), ('all', ['0 1 ']))
 
     def test_search_spills_big_branches(self):
