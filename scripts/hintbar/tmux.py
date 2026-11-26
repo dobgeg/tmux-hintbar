@@ -9,8 +9,12 @@ the ones after it.
 import re
 import subprocess
 
-US, RS = '\x1f', '\x1e'
+# Separators for what hintbar reads and records: private-use characters,
+# as tmux 3.4 prints control characters as \037-style escapes. Earlier
+# versions used the control characters themselves; legacy() converts them.
+US, RS = '\ue01f', '\ue01e'
 MARK = US + 'hintbar' + US  # printed between the sections of the read
+OLD = (('\x1f', US), ('\x1e', RS), ('\\037', US), ('\\036', RS))
 
 KEY_FORMAT = US.join(['#{key_table}', '#{key_string}', '#{key_repeat}', '#{key_note}',
                       '#{key_command}'])
@@ -25,6 +29,14 @@ def enc(s):
 
 def dec(b):
     return b.decode('utf-8', 'surrogateescape')
+
+
+def legacy(s):
+    """S with the old control-character separators (as tmux 3.7 prints
+    them, or as 3.4's \037 escapes) swapped for US and RS."""
+    for old, new in OLD:
+        s = s.replace(old, new)
+    return s
 
 
 def run(argv, stdin=None):
@@ -157,10 +169,11 @@ class State:
             # nothing ran: again, with plain list-keys (no notes)
             formatted = False
             rc, out, _ = tmux(*(args + mark + ['list-keys']))
+        out = legacy(out)
         parts = out.split(MARK + '\n')
         # a section that didn't run (an earlier one failed) is read alone
         got = parts[1:] if rc == 0 else parts[1:-1]
-        texts = [got[i] if i < len(got) else tmux(*s)[1] for i, s in enumerate(sections)]
+        texts = [got[i] if i < len(got) else legacy(tmux(*s)[1]) for i, s in enumerate(sections)]
         self.keys = parse_keys(got[3], formatted) if rc == 0 and len(got) == 4 else read_keys()
 
         lines = parts[0].split('\n')

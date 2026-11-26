@@ -1,10 +1,11 @@
-"""Every distinct layout of a table's hints by client width.
+"""Every distinct layout of a table's hint line by client width.
 
-Hints flow across lines in priority order; the last line takes any that
-still fit, so one long hint can't hide shorter ones after it. Which fit
-depends on those before, so every layout is computed here and tmux picks
-one with a binary search on #{client_width}: tmux draws nothing for a
-format that takes over 100ms, so the per-redraw work must stay small.
+Hints go on the line in priority order; a hint that doesn't fit is skipped
+and later ones still get their turn, so one long hint can't hide shorter
+ones after it. Which fit depends on those before, so every layout is
+computed here and tmux picks one with a binary search on #{client_width}:
+tmux draws nothing for a format that takes over 100ms, so the per-redraw
+work must stay small.
 """
 
 NEVER = 999999  # a width no terminal reaches
@@ -12,93 +13,129 @@ BRANCH_MAX = 4000  # bytes; tmux refuses a single command over ~16KB
 
 
 class Fit:
-    """Lays one table's hints over NLINES lines.
+    """Lays one table's hints on one line.
 
     widths, groups  per hint: columns, and --- group (a divider of DIV_W
-                    columns goes between groups on one line)
+                    columns goes between groups)
     """
 
-    def __init__(self, widths, groups, nlines, div_w):
-        self.widths, self.groups, self.nlines, self.div_w = widths, groups, nlines, div_w
+    def __init__(self, widths, groups, div_w):
+        self.widths, self.groups, self.div_w = widths, groups, div_w
 
-    def fill(self, cap, res):
-        """Lay the hints over lines of CAP columns, RES kept free at the end
-        of the last. Returns (last line used, the lines as hint indexes with
-        a D suffix where a divider goes, whether all fit, and the smallest
+    def fill(self, cap, res, idx=None):
+        """Lay the hints (or only those in IDX, in order) on a line of CAP
+        columns, RES kept free at its end. Returns (the line as hint indexes
+        with a D suffix where a divider goes, whether all fit, the smallest
         wider cap at which any choice here flips: every width below it gives
-        this same layout, so the search skips straight there)."""
-        final = self.nlines - 1
-        lines = [''] * self.nlines
-        l, used, last, every, nxt = 0, 0, -1, True, NEVER
-        for i, (w, g) in enumerate(zip(self.widths, self.groups)):
-            while True:
-                d, cost = '', w
-                if last >= 0 and g != last:
-                    d, cost = 'D', cost + self.div_w
-                lcap, need = cap, used + cost
-                if l == final:
-                    lcap, need = cap - res, need + res
-                if used + cost <= lcap:
-                    lines[l] += '%d%s ' % (i, d)
-                    used, last = used + cost, g
-                    break
-                nxt = min(nxt, need)
-                # no room: move to the next line (unless this one is empty,
-                # i.e. the hint is wider than a line); the last line skips it
-                if l < final and used > 0:
-                    l, used, last = l + 1, 0, -1
-                    continue
+        this same layout, so the search skips straight there, and the set of
+        hints placed)."""
+        idx = range(len(self.widths)) if idx is None else idx
+        line, placed = '', set()
+        used, last, every, nxt = 0, -1, True, NEVER
+        for i in idx:
+            d, cost = '', self.widths[i]
+            if last >= 0 and self.groups[i] != last:
+                d, cost = 'D', cost + self.div_w
+            if used + cost + res <= cap:
+                line += '%d%s ' % (i, d)
+                used, last = used + cost, self.groups[i]
+                placed.add(i)
+            else:
+                nxt = min(nxt, used + cost + res)
                 every = False
-                break
-        return l, lines, every, nxt
+        return line, every, nxt, placed
 
     def layouts(self, more_w):
-        """Every distinct layout, in order of the width it starts at:
-        returns (per line, a list of (start width, kind, line)), where kind
-        is 'all' or 'some' (hints hidden: the last line ends in a …), and
-        "width:lines " at each change in the lines needed, for auto."""
-        n = self.nlines
-        # below the hints' total width over all lines not everything can
-        # fit, so only the layout that reserves room for the … is needed
-        fits_from = (sum(self.widths) + n - 1) // n
-        out = [[] for _ in range(n)]
-        prev = ['-'] * n
-        w, prev_need, need_at = 0, 0, ''
+        """Every distinct layout, in order of the width it starts at: a
+        list of (start width, kind, line), where kind is 'all' or 'some'
+        (hints hidden: the line ends in a …, MORE_W columns)."""
+        # below the hints' total width not everything can fit, so only the
+        # layout that reserves room for the … is needed
+        fits_from = sum(self.widths)
+        out, prev, w = [], None, 0
         while True:
             every, nxt = False, fits_from
             if w >= fits_from:
-                r, lines, every, nxt = self.fill(w, 0)
-            if every:
-                kind, need = 'all', r + 1
-            else:
-                kind, need = 'some', n
-                _, lines, _, nxt2 = self.fill(w, more_w)
+                line, every, nxt, _ = self.fill(w, 0)
+            kind = 'all' if every else 'some'
+            if not every:
+                line, _, nxt2, _ = self.fill(w, more_w)
                 nxt = min(nxt, nxt2)
-            if need != prev_need:
-                need_at += '%d:%d ' % (w, need)
-                prev_need = need
-            # a new layout per line only where that line changes
-            for l in range(n):
-                key = kind + ' ' + lines[l]
-                if key != prev[l]:
-                    prev[l] = key
-                    out[l].append((w, kind, lines[l]))
-            # even once everything fits, wider clients pull hints onto
-            # earlier lines; stop when no choice can change
+            if (kind, line) != prev:
+                prev = kind, line
+                out.append((w, kind, line))
             if nxt >= NEVER:
-                return out, need_at
+                return out
+            w = nxt
+
+    def pages(self, cap, suffix=''):
+        """The hints at width CAP split into pages: page 0 is the usual
+        layout, later pages take the hints still left. Each keeps room for
+        its " 2/5" mark and SUFFIX. Returns (kind: 'all' when everything
+        fits on page 0, 'page' when there are pages, 'some' when what's left
+        is wider than a line, the pages as lines, the smallest wider cap at
+        which any of them flips)."""
+        fits_from = sum(self.widths)
+        nxt = fits_from
+        if cap >= fits_from:
+            line, every, nxt, _ = self.fill(cap, 0)
+            if every:
+                return 'all', [line], nxt
+        out, nxt2 = [], nxt
+        for mark in (' 9/9', ' 99/99'):
+            mark_w = len(mark + suffix)
+            line, _, nx, placed = self.fill(cap, mark_w)
+            pages, nxt2 = [line], min(nxt, nx)
+            left = [i for i in range(len(self.widths)) if i not in placed]
+            while left:
+                line, _, nx, got = self.fill(cap, mark_w, left)
+                nxt2 = min(nxt2, nx)
+                if not got:
+                    break  # what's left is wider than a line
+                pages.append(line)
+                left = [i for i in left if i not in got]
+            out = pages
+            if len(pages) < 10:
+                break
+        return ('page' if len(out) > 1 else 'some'), out, nxt2
+
+    def paged(self, suffix=''):
+        """Every distinct layout of every page: returns (per page, a list of
+        (start width, kind, line, mark)), with mark the page's " 2/5" plus
+        SUFFIX or '', and a list of (start width, pages) at each change in
+        the page count."""
+        out, counts, prev, w = [], [], {}, 0
+        while True:
+            kind, pages, nxt = self.pages(w, suffix)
+            if not counts or counts[-1][1] != len(pages):
+                counts.append((w, len(pages)))
+            for p, line in enumerate(pages):
+                mark = ' %d/%d%s' % (p + 1, len(pages), suffix) if kind == 'page' else ''
+                if len(out) <= p:
+                    out.append([])
+                key = (kind, line, mark)
+                if prev.get(p) != key:
+                    prev[p] = key
+                    out[p].append((w,) + key)
+            if nxt >= NEVER:
+                return out, counts
             w = nxt
 
 
-def layout_format(line, kind, last, refs, div, more):
+def layout_format(line, kind, refs, div, more, mark=''):
     """The format for one laid-out line: each hint's option, dividers
-    where marked, and the … if hints are hidden and this is the LAST line."""
+    where marked, then the … if hints are hidden, or the page's MARK (a
+    " 2/5 Tab" in the … style) if they page."""
     s = ''
     for p in line.split():
         if p.endswith('D'):
             s, p = s + div, p[:-1]
         s += '#{E:' + refs[int(p)] + '}'
-    return s + more if kind == 'some' and last else s
+    if kind == 'some':
+        return s + more
+    if kind == 'page':
+        return s + more.replace(' …', mark)
+    return s
 
 
 def search(name, starts, fmts, size, spill):
@@ -117,21 +154,3 @@ def search(name, starts, fmts, size, spill):
             s = '#{E:' + opt + '}'
         return s
     return tree(0, len(fmts) - 1)
-
-
-def need_format(which, need_at):
-    """Format on #{client_width} for the most lines any table in WHICH needs,
-    from each table's "width:lines " changes in NEED_AT."""
-    pairs = {t: [tuple(int(x) for x in p.split(':')) for p in need_at.get(t, '').split()]
-             for t in which}
-    ws = sorted({w for ps in pairs.values() for w, _ in ps})
-    if not ws:
-        return '1'
-    most = {w: max([1] + [([n for pw, n in ps if pw <= w] or [1])[-1] for ps in pairs.values()])
-            for w in ws}
-    # keep only the changes, then nest from the widest down
-    keep = [w for i, w in enumerate(ws) if i == 0 or most[w] != most[ws[i - 1]]]
-    s = str(most[keep[-1]])
-    for i in range(len(keep) - 1, 0, -1):
-        s = '#{?#{e|<:#{client_width},%d},%d,%s}' % (keep[i], most[keep[i - 1]], s)
-    return s

@@ -29,8 +29,8 @@ jobs:
           TMUX_TMPDIR: ${{ runner.temp }}
         run: |
           tests/smoke.sh
-          VI=on HINT_LINES=auto tests/smoke.sh examples/remap.conf
-          HINT_LINES=2 tests/smoke.sh examples/remap.conf pill
+          VI=on PAGES=off tests/smoke.sh examples/remap.conf
+          WIDTH=80 tests/smoke.sh examples/remap.conf pill
 
       - uses: actions/setup-python@v5
         with:

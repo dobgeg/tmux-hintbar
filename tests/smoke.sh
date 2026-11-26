@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Load hintbar into a throwaway tmux server and print each mode's row, styles
 # stripped; extra hint lines are joined by ⏎.
-# Usage: [WIDTH=n] [VI=on] [HINT_LINES=n|auto] tests/smoke.sh [keys-file] [style]
+# Usage: [WIDTH=n] [VI=on] [PAGES=off] tests/smoke.sh [keys-file] [style]
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,7 +16,7 @@ t set-environment -g HINTBAR_STRICT 1
 t set -g @hintbar-keys "$(realpath "${1:-/nonexistent}" 2>/dev/null || echo /nonexistent)"
 [ -n "${2:-}" ] && t set -g @hintbar-style "$2"
 [ -z "${VI:-}" ] || t set -g @hintbar-extra-vi on
-[ -z "${HINT_LINES:-}" ] || t set -g @hintbar-lines "$HINT_LINES"
+[ -z "${PAGES:-}" ] || t set -g @hintbar-pages "$PAGES"
 t run-shell "$DIR/hintbar.tmux"
 
 # a second load takes the cached path and must change nothing

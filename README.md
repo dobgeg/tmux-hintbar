@@ -14,8 +14,9 @@ show keys for the mode you're in.
   after the prefix, pane and window controls come first
 - Four shapes (`plain`, `pill`, `slant`, `arrow`) and seven themes
 - Bind keys and describe them in one file, so the bar always tells the truth
-- Optional vim-style keys, extra hint lines, and markers for zoomed, synced
-  and marked panes
+- Every key on one line: <kbd>Tab</kbd> after the prefix pages through the
+  ones that don't fit
+- Optional vim-style keys, and markers for zoomed, synced and marked panes
 - Never overrides your own config, and runs on Python 3 alone: nothing to
   compile, nothing polling
 
@@ -70,7 +71,7 @@ things to try, each one line in `~/.tmux.conf` (or typed after `prefix` +
 ```tmux
 set -g @hintbar-style arrow       # the zellij look (needs a Powerline or Nerd Font)
 set -g @hintbar-theme catppuccin  # or dracula, gruvbox, nord, tokyonight, solarized-dark/-light
-set -g @hintbar-lines auto        # as many hint lines as your terminal needs
+set -g @hintbar-toggle-key h      # prefix + h hides and shows the hints
 set -g @hintbar-extra-vi on       # vim-style keys for panes, windows and copy mode
 ```
 
@@ -107,8 +108,9 @@ Set these in `~/.tmux.conf` above the plugin line, or live with `set -g`.
 | `@hintbar-style` | `plain` | hint shape: `plain`, `pill`, `slant`, `arrow`, `custom` |
 | `@hintbar-glyphs` | | the two edges for `custom`, e.g. `'▐ ▌'` |
 | `@hintbar-theme` | | a colour palette (see [Themes](#-themes)) |
-| `@hintbar-lines` | `1` | hint lines: `0` to `4`, or `auto` |
-| `@hintbar-row` | `1` | the status line the hints start on |
+| `@hintbar-line` | `on` | the hint line; `off` leaves the badge, windows, markers and clock |
+| `@hintbar-pages` | `on` | <kbd>Tab</kbd> after the prefix pages through the hints that don't fit (see [Paging](#paging)) |
+| `@hintbar-row` | `1` | the status line the hints go on |
 | `@hintbar-preview` | `on` | NORMAL previews the prefix row after `Ctrl-b +` |
 | `@hintbar-preview-first` | `d ? : r` | keys NORMAL's preview shows first, before the prefix row's own order |
 | `@hintbar-icons` | `auto` | Nerd Font icons by the markers and clock: on for `pill`, `slant` and `arrow` |
@@ -167,29 +169,27 @@ Names a theme leaves out keep the terminal's colour.
 
 </details>
 
-### More lines
+### Paging
 
 The prefix row lists every stock binding, which is more than one line holds.
-`@hintbar-lines 2` (up to 4) gives the hints more room, and `auto` uses as
-many as the terminal's width needs. A `…` means some hints are still hidden.
+So the hints that don't fit go on later pages: after the prefix, press
+<kbd>Tab</kbd> for the next page and <kbd>Shift</kbd>+<kbd>Tab</kbd> for the
+one before, as often as you like, then the key you were looking for. A
+`2/5 Tab` at the end of the line says which page is showing. Each new
+prefix starts on page 1, with the most-used keys.
 
-<details>
-<summary>How <code>auto</code> sizes the bar</summary>
+NORMAL's preview and the modes show their first page only, with a `…` when
+hints are hidden. `@hintbar-pages off` does the same for the prefix row.
 
-hintbar resizes the bar when a client attaches or resizes, and when a pane
-enters or leaves a mode such as copy mode. tmux handles the prefix key before
-anything else can react, so the bar can't grow when you press it: in NORMAL,
-`auto` sizes for the prefix row, and the preview fills those lines. The
-number of status lines is shared by everyone attached to a session, so with
-two terminals of different widths, the last one to resize decides. If you set
-`status` yourself, that wins.
-
-</details>
+Tab and Shift+Tab are free after the prefix in stock tmux. hintbar binds
+them only while they're free or still its own, and a `bind` line in your
+keys file for either wins. tmux times keys to the second, so a Tab more
+than 5 seconds after the last one starts over at page 2.
 
 ### Hiding the hints
 
 Once the keys are second nature, you may want the room back. Pick a key to
-hide and show the hint lines, then press it after the prefix:
+hide and show the hint line, then press it after the prefix:
 
 ```tmux
 set -g @hintbar-toggle-key h
@@ -199,7 +199,7 @@ Nothing is bound unless you set it. The key takes over whatever it did
 before, and gets that back if you remove the option; a `bind` line in your
 keys file for the same key wins. The mode badge, clock and markers stay.
 
-To drop the hint line for good, `set -g @hintbar-lines 0`. The status bar
+To drop the hint line for good, `set -g @hintbar-line off`. The status bar
 stays a single line, with the mode badge, windows, markers and clock.
 
 ### Your own keys
@@ -324,7 +324,7 @@ settings stay until tmux restarts.
 
 - `tests/smoke.sh [keys-file] [style]` loads hintbar into a throwaway tmux
   server and prints what each mode shows (`WIDTH=80`, `VI=on`,
-  `HINT_LINES=2|auto`).
+  `PAGES=off`).
 - `tests/attached.sh [width...]` checks what a real attached terminal draws
   (needs `script` from util-linux and tmux 3.4).
 - `python3 -m unittest discover -s tests` runs the unit tests (the keys file
@@ -333,7 +333,7 @@ settings stay until tmux restarts.
   parses keys files, `layout.py` computes the layouts, `style.py` builds the
   shapes, and `tmux.py` reads from and writes to tmux. Set `HINTBAR_DUMP` to
   a file in tmux's global environment to list every layout it computes.
-- Tested on tmux 3.2a and 3.7c, Python 3.9 to 3.11. On tmux 3.3+, pane borders
+- Tested on tmux 3.2a, 3.4 and 3.7c, Python 3.9 to 3.11. On tmux 3.3+, pane borders
   get arrows; on 3.7+, removing a `bind` line also restores the key's note.
 
 </details>

@@ -8,7 +8,7 @@ PANE_MODES = frozenset(['view-mode', 'tree-mode', 'buffer-mode', 'client-mode',
 
 ARROWS = '←↓↑→'
 PRETTY = {'Up': '↑', 'Down': '↓', 'Left': '←', 'Right': '→', 'BSpace': 'Backspace',
-          'NPage': 'PgDn', 'PPage': 'PgUp', 'DC': 'Delete', 'IC': 'Insert'}
+          'NPage': 'PgDn', 'PPage': 'PgUp', 'DC': 'Del', 'IC': 'Ins'}
 MOD_RE = re.compile(r'^([CMS])-(.+)$')
 HEADER_RE = re.compile(r'^\[(\+?)([^]]+)\](.*)$')
 
