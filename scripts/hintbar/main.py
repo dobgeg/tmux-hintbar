@@ -67,6 +67,13 @@ GONE = ('@hintbar-row', '@hintbar-preview-first', '@hintbar-dividers')
 RESIZE_HOOKS = ('client-resized', 'client-attached', 'pane-mode-changed',
                 'window-pane-changed', 'session-window-changed', 'client-session-changed')
 
+# what @hintbar-panes claims
+PANE_OPTIONS = ('pane-border-status', 'pane-border-lines', 'pane-border-indicators',
+                'pane-border-format')
+
+# what redraws the pane titles' scroll count
+SCROLL_HOOKS = ('after-send-keys', 'pane-title-changed')
+
 # NORMAL's preview of the prefix row leads with these, then the rest in order
 PREVIEW_FIRST = ('d', '?', ':', 'r')
 
@@ -743,6 +750,15 @@ class Run:
         self.script('set-option', '-g', name, value)
         self.script('set-option', '-g', '@hintbar-was-' + name, value)
 
+    def release(self, name):
+        """Undo claim(): tmux's default back, if NAME is still what hintbar
+        set; either way hintbar stops tracking it."""
+        last = self.now.get('@hintbar-was-' + name, '')
+        if last and self.now[name] == last:
+            self.script('set-option', '-gu', name)
+        if last:
+            self.script('set-option', '-gu', '@hintbar-was-' + name)
+
     def mouse_and_clipboard(self):
         q, now = self.script, self.now
         # tmux ships mouse bindings (drag and 2x/3x-click to copy,
@@ -886,9 +902,25 @@ class Run:
 
     def panes(self):
         """Pane titles, heavy lines and active-pane arrows, each gated on
-        the tmux version that added it."""
+        the tmux version that added it. Titles end in zellij's scroll count."""
+        counted = self.pane_frames()
+        # tmux redraws pane titles only now and then (a rename, a focus
+        # change, the status timer), so the count also redraws after each
+        # copy-mode key and when a shell sets its title
+        for h in SCROLL_HOOKS:
+            if counted:
+                self.script('set-hook', '-g', h + '[7213]', 'refresh-client -S')
+            else:
+                self.script('set-hook', '-gu', h + '[7213]')
+
+    def pane_frames(self):
+        """panes()' work; True if the titles are hintbar's, with the count.
+        Off gives tmux's own back where an option is still what hintbar set."""
         if self.opt('@hintbar-panes', 'on') != 'on':
-            return
+            for name in PANE_OPTIONS:
+                self.release(name)
+            self.script('set-option', '-gu', '@hintbar-was-pane-border-tail')
+            return False
         now, s, ours, claim = self.now, self.shapes, self.ours, self.claim
         if ours('pane-border-status', 'off'):
             claim('pane-border-status', 'top')
@@ -903,12 +935,19 @@ class Run:
         if cur.startswith(stock) or (was and cur == was):
             tail = cur[len(stock):] if cur.startswith(stock) else now['@hintbar-was-pane-border-tail']
             title = ' #P #{pane_current_command} '
+            # once the pane has scrollback: how far up it's scrolled, of how
+            # much, at the right (commas are #, inside the #{?...})
+            scroll = ('#{?#{>:#{history_size},0},#[align=right#,fg=%s][ SCROLL '
+                      '#{?pane_in_mode,#{scroll_position},0}/#{history_size} ] ,}'
+                      % self.pal['muted'])
             claim('pane-border-format',
                   '#{?pane_active,#[fg=%s#,bg=default]%s#[fg=%s#,bg=%s#,bold]%s'
-                  '#[fg=%s#,bg=default#,nobold]%s,#[fg=%s]%s}#[default]%s'
+                  '#[fg=%s#,bg=default#,nobold]%s,#[fg=%s]%s}#[default]%s%s'
                   % (self.win_bg, s.enter, s.block_fg, self.win_bg, title, self.win_bg, s.leave,
-                     self.pal['muted'], title, tail))
+                     self.pal['muted'], title, scroll, tail))
             self.script('set-option', '-g', '@hintbar-was-pane-border-tail', tail)
+            return True
+        return False
 
     def install_rows(self):
         """The hint line and badge, and unsetting what an earlier run made

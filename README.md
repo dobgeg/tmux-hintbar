@@ -91,7 +91,7 @@ config always wins, and each can be turned off:
 | mouse support | `@hintbar-mouse off` |
 | copying and middle-click pasting shared with your desktop (see below) | `@hintbar-clipboard off` |
 | `prefix` + <kbd>r</kbd> reloads your config | `@hintbar-reload off` |
-| pane title bars and heavier borders | `@hintbar-panes off` |
+| pane title bars with a scroll count (`[ SCROLL 12/340 ]`: lines scrolled up, of the scrollback), and heavier borders | `@hintbar-panes off` |
 | with a prefix other than `C-b`, pressing it twice sends it on | bind that key yourself |
 
 Nothing else is bound unless you ask for it, with `@hintbar-extra-vi` or a
