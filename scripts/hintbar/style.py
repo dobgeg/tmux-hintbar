@@ -123,14 +123,21 @@ class Shapes:
             return '#[fg=%s%sbg=%s]%s' % (fill, C, shape, self.enter_swap)
         return '#[fg=%s%sbg=%s]%s' % (shape, C, behind or self.bar_bg, self.enter)
 
-    def badge(self, text, bg):
-        """A mode badge: no left edge, flush with the terminal's side."""
+    def badge(self, text, bg, under=None):
+        """A mode badge: no left edge, flush with the terminal's side. Its
+        right edge is on the bar, or on UNDER."""
         return '#[fg=%s%sbg=%s%sbold] %s #[fg=%s%sbg=%s%snobold]%s' % (
-            self.block_fg, C, bg, C, esc(text), bg, C, self.bar_bg, C, self.leave)
+            self.block_fg, C, bg, C, esc(text), bg, C, under or self.bar_bg, C, self.leave)
 
     def block(self, text, bg):
         """A BG-coloured shape holding bold TEXT."""
         return self.in_edge(bg) + self.badge(text, bg)
+
+    def block_on_pane(self, text, bg):
+        """block() on the terminal's own background, as in a pane's title:
+        the edges are drawn plainly, as the active title's are."""
+        return ('#[fg=%s%sbg=default]%s' % (bg, C, self.enter)
+                + self.badge(text, bg, 'default'))
 
     def item(self, key, label):
         """One hint shape, " <KEY> LABEL "."""

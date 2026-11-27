@@ -327,7 +327,8 @@ lines a keys file uses.
 `ZOOM` means a pane is zoomed (`prefix` + <kbd>z</kbd> again brings the
 others back), `SYNC` means what you type goes to every pane, `MARKED` means a
 pane is marked for `join-pane` and `swap-pane` (`prefix` + <kbd>M</kbd>
-clears it), and `mouse` means mouse mode is on.
+clears it), and `mouse` means mouse mode is on. The marked pane's own title
+bar says `MARKED` too, so you can tell which one it is.
 
 ### Copying between tmux and other apps
 

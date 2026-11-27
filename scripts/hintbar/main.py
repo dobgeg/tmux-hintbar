@@ -940,11 +940,14 @@ class Run:
             scroll = ('#{?#{>:#{history_size},0},#[align=right#,fg=%s][ SCROLL '
                       '#{?pane_in_mode,#{scroll_position},0}/#{history_size} ] ,}'
                       % self.pal['muted'])
+            # the marked pane (prefix m, for join-pane and swap-pane) says so,
+            # with the MARKED marker by the clock
+            marked = '#{?pane_marked,%s#[default] ,}' % s.block_on_pane('MARKED', self.pal['other'])
             claim('pane-border-format',
                   '#{?pane_active,#[fg=%s#,bg=default]%s#[fg=%s#,bg=%s#,bold]%s'
-                  '#[fg=%s#,bg=default#,nobold]%s,#[fg=%s]%s}#[default]%s%s'
+                  '#[fg=%s#,bg=default#,nobold]%s,#[fg=%s]%s}#[default]%s%s%s'
                   % (self.win_bg, s.enter, s.block_fg, self.win_bg, title, self.win_bg, s.leave,
-                     self.pal['muted'], title, scroll, tail))
+                     self.pal['muted'], title, marked, scroll, tail))
             self.script('set-option', '-g', '@hintbar-was-pane-border-tail', tail)
             return True
         return False
