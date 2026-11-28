@@ -3,7 +3,7 @@
 A tmux plugin to display a zellij-style hint bar that updates dynamically to
 show keys for the mode you're in.
 
-![hintbar switching styles and themes, then following tmux through the prefix, copy mode and the session tree](docs/demo.gif)
+![hintbar following tmux: the prefix row and its pages, copy mode and the scrollback in an editor, the markers, then the styles and themes](docs/demo.gif)
 
 ## ✨ Features
 
