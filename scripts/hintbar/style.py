@@ -19,8 +19,10 @@ GLYPHS = {
     'plain': ('', '', ''),
     'pill': ('', '', ''),
     'slant': ('', '', ''),
-    # U+E0B0 in swapped colours where the bar colour is known, so renderers
-    # that draw Powerline triangles draw both sides alike; U+E0D7 otherwise
+    # the enter is U+E0B0 in swapped colours, the same glyph as the leave,
+    # so fonts draw both sides alike (U+E0D7, its mirror image, is smaller
+    # in many). Behind an unknown colour, such as the terminal's own
+    # background, reverse swaps them.
     'arrow': ('', '', ''),
 }
 
@@ -117,10 +119,15 @@ class Shapes:
 
     def in_edge(self, shape, behind=''):
         """Left edge of a SHAPE-coloured shape on the bar, or on a
-        BEHIND-coloured shape."""
+        BEHIND-coloured shape ('default' for the terminal's background)."""
         fill = behind or self.bar_fill
+        if fill in ('default', 'terminal'):
+            fill = ''
         if self.enter_swap and fill:
             return '#[fg=%s%sbg=%s]%s' % (fill, C, shape, self.enter_swap)
+        if self.enter_swap:
+            return '#[fg=%s%sbg=%s%sreverse]%s#[noreverse]' % (
+                shape, C, behind or self.bar_bg, C, self.enter_swap)
         return '#[fg=%s%sbg=%s]%s' % (shape, C, behind or self.bar_bg, self.enter)
 
     def badge(self, text, bg, under=None):
@@ -134,10 +141,8 @@ class Shapes:
         return self.in_edge(bg) + self.badge(text, bg)
 
     def block_on_pane(self, text, bg):
-        """block() on the terminal's own background, as in a pane's title:
-        the edges are drawn plainly, as the active title's are."""
-        return ('#[fg=%s%sbg=default]%s' % (bg, C, self.enter)
-                + self.badge(text, bg, 'default'))
+        """block() on the terminal's own background, as in a pane's title."""
+        return self.in_edge(bg, 'default') + self.badge(text, bg, 'default')
 
     def item(self, key, label):
         """One hint shape, " <KEY> LABEL "."""
