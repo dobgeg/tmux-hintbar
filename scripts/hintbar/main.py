@@ -624,17 +624,17 @@ class Run:
 
     def fit_pages(self, t, fit, refs, more, spill, dump):
         """fit() for the prefix row's pages: a width search per page, and a
-        row that picks the page from @hintbar-tab, the page count at this
-        width and whether a key came after the last Tab."""
+        row that picks the page from @hintbar-tab at the page count for
+        this width."""
         size = lambda x: len(x.encode('utf-8', 'surrogateescape'))
         pages, counts = fit.paged(self.page_mark)
         name = '@hintbar-tree-%s' % t.name
         spill(name + '-pages', layout.search(name + '-pages-t', [w for w, _ in counts],
                                              [str(c) for _, c in counts], size, spill))
-        # @hintbar-tab-at is the second of the last Tab; any key since (a
-        # fresh prefix too) moves client_activity on, back to page 1
-        spill(name + '-page', '#{?#{==:#{client_activity},#{@hintbar-tab-at}},'
-                              '#{e|m:#{@hintbar-tab},#{E:%s-pages}},0}' % name)
+        # the page Tab last left, kept between prefixes: tmux can't tell a
+        # Tab that goes on paging from one after a fresh prefix, so nothing
+        # resets it, and the bar and Tab always agree on the page
+        spill(name + '-page', '#{e|m:#{@hintbar-tab},#{E:%s-pages}}' % name)
         opts = []
         for p, lays in enumerate(pages):
             fmts = [layout.layout_format(line, kind, refs, more, mark)
@@ -657,12 +657,14 @@ class Run:
     def page_keys(self):
         """prefix Tab and Shift-Tab step through the prefix row's pages and
         stay in the prefix, where the keys are free or still ours (stock
-        leaves both unbound) and no bind line takes them. A Tab within 5s of
-        the last one goes on from its page; later, it starts over."""
+        leaves both unbound) and no bind line takes them. Each goes on from
+        the page showing, which the next prefix opens on too."""
         prefix = self.tables.get('prefix')
         want = 'on' if self.pages == 'on' and prefix and prefix.hints else 'off'
         pages = '#{E:@hintbar-tree-prefix-pages}'
-        cur = '#{?#{e|<=:#{e|-:#{client_activity},#{@hintbar-tab-at}},5},#{@hintbar-tab},0}'
+        cur = '#{e|m:#{@hintbar-tab},%s}' % pages
+        # older versions timed Tabs with this
+        self.script('set-option', '-gu', '@hintbar-tab-at')
         claimed = []
         for name, key, step, note in (('page-next', 'Tab', '+:%s,1', 'Next page of hints'),
                                       ('page-prev', 'BTab', '+:%%s,#{e|-:%s,1}' % pages,
@@ -670,9 +672,8 @@ class Run:
             taken = 'prefix' + US + key in self.want
             n = len(self.claimed)
             self.manage_key(name, 'prefix', key, '', '', '', note, 'off' if taken else want,
-                            "set-option -gF @hintbar-tab '#{e|m:#{e|%s},%s}' ; set-option -gF "
-                            "@hintbar-tab-at '#{client_activity}' ; switch-client -T prefix"
-                            % (step % cur, pages))
+                            "set-option -gF @hintbar-tab '#{e|m:#{e|%s},%s}' ; "
+                            "switch-client -T prefix" % (step % cur, pages))
             if len(self.claimed) > n:
                 claimed.append(key)
         # the mark names the key only if hintbar bound it

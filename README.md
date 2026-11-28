@@ -184,16 +184,16 @@ The prefix row lists every stock binding, which is more than one line holds.
 So the hints that don't fit go on later pages: after the prefix, press
 <kbd>Tab</kbd> for the next page and <kbd>Shift</kbd>+<kbd>Tab</kbd> for the
 one before, as often as you like, then the key you were looking for. A
-`2/5 Tab` at the end of the line says which page is showing. Each new
-prefix starts on page 1, with the most-used keys.
+`2/5 Tab` at the end of the line says which page is showing. Page 1 has
+the most-used keys. The next prefix opens on the page you left, so Tab
+always goes on from what's on screen.
 
 NORMAL's preview and the modes show their first page only, with a `…` when
 hints are hidden. `@hintbar-pages off` does the same for the prefix row.
 
 Tab and Shift+Tab are free after the prefix in stock tmux. hintbar binds
 them only while they're free or still its own, and a `bind` line in your
-keys file for either wins. tmux times keys to the second, so a Tab more
-than 5 seconds after the last one starts over at page 2.
+keys file for either wins.
 
 ### Hiding the hints
 
