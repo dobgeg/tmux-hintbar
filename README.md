@@ -112,7 +112,7 @@ Set these in `~/.tmux.conf` above the plugin line, or live with `set -g`.
 | `@hintbar-pages` | `on` | <kbd>Tab</kbd> after the prefix pages through the hints that don't fit (see [Paging](#paging)) |
 | `@hintbar-preview` | `on` | NORMAL previews the prefix row after `Ctrl-b +` |
 | `@hintbar-icons` | `auto` | Nerd Font icons by the markers and clock: on for `pill`, `slant` and `arrow` |
-| `@hintbar-markers` | `on` | ZOOM, SYNC, MARKED and mouse markers by the clock |
+| `@hintbar-markers` | `on` | ZOOM, SYNC, MARKED and MOUSE markers by the clock, MOUSE nearest it |
 | `@hintbar-extra-vi` | `off` | vim-style keys and vi copy mode |
 | `@hintbar-toggle-key` | | a key after the prefix that turns `@hintbar-line` off and on, e.g. `h` |
 | `@hintbar-edit-key` | | a key after the prefix that opens the pane's scrollback in your editor (see [Editing the scrollback](#editing-the-scrollback)), e.g. `e` |
@@ -171,6 +171,7 @@ name):
 | `window` | the current window and the active pane |
 | `other` | badges for your own key tables |
 | `border`, `muted` | inactive pane borders and titles |
+| `quiet` | the mouse marker (themes without it use `muted`) |
 | `alert` | the active border when panes are synchronised |
 
 Names a theme leaves out keep the terminal's colour.
@@ -327,8 +328,9 @@ lines a keys file uses.
 `ZOOM` means a pane is zoomed (`prefix` + <kbd>z</kbd> again brings the
 others back), `SYNC` means what you type goes to every pane, `MARKED` means a
 pane is marked for `join-pane` and `swap-pane` (`prefix` + <kbd>M</kbd>
-clears it), and `mouse` means mouse mode is on. The marked pane's own title
-bar says `MARKED` too, so you can tell which one it is.
+clears it), and `MOUSE`, next to the clock, means mouse mode is on. The
+marked pane's own title bar says `MARKED` too, so you can tell which one it
+is.
 
 ### Copying between tmux and other apps
 

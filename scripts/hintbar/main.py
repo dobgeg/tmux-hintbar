@@ -192,6 +192,8 @@ class Run:
         # terminal's background, not the hint shapes, and in most schemes
         # reads poorly on colour15, so without one keys take the label colour.
         pal['key'] = pal['key'] or (pal['alert'] if 'alert' in theme else pal['label'])
+        # the mouse marker's block; themes from before it use muted
+        pal['quiet'] = pal['quiet'] or pal['muted']
         self.pal = pal
 
         def colour(name, default):
@@ -887,17 +889,20 @@ class Run:
         return out
 
     def markers(self):
-        """Markers for states that change how tmux behaves: mouse, then
-        zoomed, synchronised and marked panes."""
+        """Markers for states that change how tmux behaves: zoomed,
+        synchronised and marked panes, which come and go, then mouse, which
+        mostly stays, quieter, against the clock. Each is a block spaced
+        like the hints, so a new one grows the row to the left."""
         if self.opt('@hintbar-markers', 'on') != 'on':
             return ''
         s, pal = self.shapes, self.pal
-        mouse = ICON_MOUSE + ' mouse' if self.icons == 'on' else 'mouse'
-        out = '#{?mouse,#[fg=%s%sbg=%s] %s ,}' % (pal['muted'], C, s.bar_bg, mouse)
+        mouse = ICON_MOUSE + ' MOUSE' if self.icons == 'on' else 'MOUSE'
+        out = ''
         for flag, text, colour in (('window_zoomed_flag', 'ZOOM', pal['prefix']),
                                    ('synchronize-panes', 'SYNC', pal['alert']),
-                                   ('pane_marked_set', 'MARKED', pal['other'])):
-            out += '#{?%s,%s#[bg=%s] ,}' % (flag, s.block(text, colour), s.bar_bg)
+                                   ('pane_marked_set', 'MARKED', pal['other']),
+                                   ('mouse', mouse, pal['quiet'])):
+            out += '#{?%s,%s#[bg=%s]%s,}' % (flag, s.block(text, colour), s.bar_bg, s.gap)
         return out
 
     def panes(self):

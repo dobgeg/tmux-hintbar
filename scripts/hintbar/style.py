@@ -8,7 +8,7 @@ C = '#,'  # a comma inside #{?...} branches
 # "black" (colour0) a grey that shows as a strip against the background.
 PALETTE = dict(bar='default', text='default', block='colour15', label='colour0', key='',
                prefix='colour3', copy='colour4', window='colour2', other='colour5',
-               border='colour8', muted='colour7', alert='colour1')
+               border='colour8', muted='colour7', quiet='', alert='colour1')
 
 COLOUR_RE = re.compile(
     r'^(#[0-9a-f]{6}|colou?r([0-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-5])'

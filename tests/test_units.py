@@ -123,7 +123,8 @@ class Themes(unittest.TestCase):
         for name in theme_names([THEMES]):
             t = load_theme(find_theme(name, [THEMES]))
             for fg, bg in (('label', 'block'), ('key', 'block'), ('label', 'prefix'),
-                           ('label', 'copy'), ('label', 'window'), ('label', 'other')):
+                           ('label', 'copy'), ('label', 'window'), ('label', 'other'),
+                           ('label', 'quiet')):
                 self.assertGreaterEqual(round(contrast(t[fg], t[bg]), 1), 4.5,
                                         '%s: %s on %s' % (name, fg, bg))
 
