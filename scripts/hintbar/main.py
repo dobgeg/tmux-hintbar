@@ -15,7 +15,7 @@ import time
 
 from . import layout
 from .keys import PANE_MODES, Bind, ConfigError, Hint, Parser, Table, key_parts, pretty_key
-from .style import (C, GLYPHS, PALETTE, Shapes, ThemeError, cols, find_theme, is_colour,
+from .style import (C, GLYPHS, PALETTE, Shapes, ThemeError, cols, esc, find_theme, is_colour,
                     load_theme, theme_dirs, theme_names)
 from .tmux import RS, US, Script, State, last_field, read_keys, run, show, tmux
 
@@ -78,6 +78,9 @@ SCROLL_HOOKS = ('after-send-keys', 'pane-title-changed')
 PREVIEW_FIRST = ('d', '?', ':', 'r')
 
 ICON_MOUSE, ICON_DATE, ICON_TIME = '\U000f037d', '\U000f00ed', '\U000f0150'  # Nerd Fonts 3
+# magnify, antenna (one input sent out to every pane), crosshairs-gps (the
+# pane join-pane and swap-pane aim at)
+ICON_ZOOM, ICON_SYNC, ICON_MARK = '\U000f0349', '\U000f1119', '\U000f01a4'
 
 
 class Stop(Exception):
@@ -864,25 +867,27 @@ class Run:
         stock_right = ('#{?window_bigger,[#{window_offset_x}#,#{window_offset_y}] ,}'
                        '"#{=21:pane_title}" %H:%M %d-%b-%y')
         if ours('status-right', stock_right):
+            markers, behind = self.markers()
             claim('status-right', '#[fg=%s,bg=%s]#{?window_bigger,[#{window_offset_x}#,'
-                  '#{window_offset_y}] ,}%s%s' % (s.text_fg, s.bar_bg, self.markers(),
-                                                  self.clock()))
+                  '#{window_offset_y}] ,}%s%s' % (s.text_fg, s.bar_bg, markers,
+                                                  self.clock(behind)))
             # stock status-right-length (40) would cut the markers off
             if now['status-right-length'] == '40':
                 q('set-option', '-g', 'status-right-length', '80')
 
-    def clock(self):
+    def clock(self, behind=''):
         """Clock parts (split at 2+ spaces) as segments, the last in the
-        window colour, flush right. With icons, parts with hours or minutes
-        get a clock, the rest a calendar."""
+        window colour, flush right, the first against BEHIND (the markers'
+        colour, a format). With icons, parts with hours or minutes get a
+        clock, the rest a calendar."""
         s = self.shapes
         parts = re.split(' {2,}', self.opt('@hintbar-clock', '%a %b %d  %H:%M'))
-        out, behind = '', ''
+        out = ''
         for i, seg in enumerate(parts):
             if not seg:
                 continue
             bg = self.win_bg if i == len(parts) - 1 else s.block_bg
-            out += s.in_edge(bg, behind)
+            out += s.right_edge(bg, behind)
             if self.icons == 'on':
                 seg = (ICON_TIME if re.search('%[HIklMRTr]', seg) else ICON_DATE) + ' ' + seg
             out += '#[fg=%s%sbg=%s%sbold] %s #[nobold]' % (s.block_fg, C, bg, C, seg)
@@ -892,19 +897,25 @@ class Run:
     def markers(self):
         """Markers for states that change how tmux behaves: zoomed,
         synchronised and marked panes, which come and go, then mouse, which
-        mostly stays, quieter, against the clock. Each is a block spaced
-        like the hints, so a new one grows the row to the left."""
+        mostly stays, quieter, against the clock. They join the clock with
+        no gaps, each against the one before it, so a new one grows the row
+        to the left. Returns them and a format for the colour the clock is
+        against: the last marker showing, else the bar."""
         if self.opt('@hintbar-markers', 'on') != 'on':
-            return ''
+            return '', ''
         s, pal = self.shapes, self.pal
-        mouse = ICON_MOUSE + ' MOUSE' if self.icons == 'on' else 'MOUSE'
-        out = ''
-        for flag, text, colour in (('window_zoomed_flag', 'ZOOM', pal['prefix']),
-                                   ('synchronize-panes', 'SYNC', pal['alert']),
-                                   ('pane_marked_set', 'MARKED', pal['other']),
-                                   ('mouse', mouse, pal['quiet'])):
-            out += '#{?%s,%s#[bg=%s]%s,}' % (flag, s.block(text, colour), s.bar_bg, s.gap)
-        return out
+        out, behind = '', ''
+        for flag, text, icon, colour in (
+                ('window_zoomed_flag', 'ZOOM', ICON_ZOOM, pal['prefix']),
+                ('synchronize-panes', 'SYNC', ICON_SYNC, pal['alert']),
+                ('pane_marked_set', 'MARK', ICON_MARK, pal['other']),
+                ('mouse', 'MOUSE', ICON_MOUSE, pal['quiet'])):
+            if self.icons == 'on':
+                text = icon + ' ' + text
+            out += '#{?%s,%s#[fg=%s%sbg=%s%sbold] %s #[nobold],}' % (
+                flag, s.right_edge(colour, behind), s.block_fg, C, colour, C, esc(text))
+            behind = '#{?%s,%s,%s}' % (flag, colour, behind or s.bar_bg)
+        return out, behind
 
     def panes(self):
         """Pane titles, heavy lines and active-pane arrows, each gated on
@@ -947,8 +958,8 @@ class Run:
                       '#{?pane_in_mode,#{scroll_position},0}/#{history_size} ] ,}'
                       % self.pal['muted'])
             # the marked pane (prefix m, for join-pane and swap-pane) says so,
-            # with the MARKED marker by the clock
-            marked = '#{?pane_marked,%s#[default] ,}' % s.block_on_pane('MARKED', self.pal['other'])
+            # with the MARK marker by the clock
+            marked = '#{?pane_marked,%s#[default] ,}' % s.block_on_pane('MARK', self.pal['other'])
             claim('pane-border-format',
                   '#{?pane_active,%s#[fg=%s#,bg=%s#,bold]%s'
                   '#[fg=%s#,bg=default#,nobold]%s,#[fg=%s]%s}#[default]%s%s%s'

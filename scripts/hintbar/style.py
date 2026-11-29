@@ -26,6 +26,15 @@ GLYPHS = {
     'arrow': ('', '', ''),
 }
 
+# Left edges facing left, for the right side of the bar, whose shapes grow
+# leftward: each style's enter mirrored (pills are their own mirror).
+LEFT_FACING = {
+    'plain': '',
+    'pill': '\ue0b6',
+    'slant': '\ue0be',
+    'arrow': '\ue0b2',
+}
+
 
 class ThemeError(Exception):
     """A theme that can't be used; the message says why."""
@@ -116,6 +125,13 @@ class Shapes:
         self.gap = ' ' if not enter + leave or style == 'pill' else ''
         # columns each hint spends on edges and gap
         self.glyphs = cols(enter + leave) + len(self.gap)
+
+    def right_edge(self, shape, behind=''):
+        """Left edge of a SHAPE-coloured shape on the right side of the bar,
+        facing left, on the bar or on BEHIND, a colour or a format giving
+        one (the shape to its left may come and go)."""
+        return '#[fg=%s%sbg=%s]%s' % (shape, C, behind or self.bar_bg,
+                                      LEFT_FACING.get(self.style, self.enter))
 
     def in_edge(self, shape, behind=''):
         """Left edge of a SHAPE-coloured shape on the bar, or on a

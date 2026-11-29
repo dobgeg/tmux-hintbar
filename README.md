@@ -9,13 +9,10 @@ show keys for the mode you're in.
 
 - Hints for stock tmux out of the box, no configuration needed
 - Follows tmux live: the prefix layer, copy mode, the session tree and its
-  other modes each get their own row
-- NORMAL leads with the session-level keys (detach, help, command, reload);
-  after the prefix, pane and window controls come first
+  other modes each get their own row, and <kbd>Tab</kbd> pages through keys
+  that don't fit
 - Four shapes (`plain`, `pill`, `slant`, `arrow`) and fourteen themes, dark and light
 - Bind keys and describe them in one file, so the bar always tells the truth
-- Every key on one line: <kbd>Tab</kbd> after the prefix pages through the
-  ones that don't fit
 - Optional vim-style keys, and markers for zoomed, synced and marked panes
 - Never overrides your own config, and runs on Python 3 alone: nothing to
   compile, nothing polling
@@ -91,7 +88,7 @@ config always wins, and each can be turned off:
 | mouse support | `@hintbar-mouse off` |
 | copying and middle-click pasting shared with your desktop (see below) | `@hintbar-clipboard off` |
 | `prefix` + <kbd>r</kbd> reloads your config | `@hintbar-reload off` |
-| pane title bars with a scroll count (`[ SCROLL 12/340 ]`: lines scrolled up, of the scrollback), and heavier borders | `@hintbar-panes off` |
+| pane title bars with a scroll count (`[ SCROLL 12/340 ]`) and heavier borders | `@hintbar-panes off` |
 | with a prefix other than `C-b`, pressing it twice sends it on | bind that key yourself |
 
 Nothing else is bound unless you ask for it, with `@hintbar-extra-vi` or a
@@ -112,7 +109,7 @@ Set these in `~/.tmux.conf` above the plugin line, or live with `set -g`.
 | `@hintbar-pages` | `on` | <kbd>Tab</kbd> after the prefix pages through the hints that don't fit (see [Paging](#paging)) |
 | `@hintbar-preview` | `on` | NORMAL previews the prefix row after `Ctrl-b +` |
 | `@hintbar-icons` | `auto` | Nerd Font icons by the markers and clock: on for `pill`, `slant` and `arrow` |
-| `@hintbar-markers` | `on` | ZOOM, SYNC, MARKED and MOUSE markers by the clock, MOUSE nearest it |
+| `@hintbar-markers` | `on` | markers by the clock (see [Markers](#markers-by-the-clock)) |
 | `@hintbar-extra-vi` | `off` | vim-style keys and vi copy mode |
 | `@hintbar-toggle-key` | | a key after the prefix that turns `@hintbar-line` off and on, e.g. `h` |
 | `@hintbar-edit-key` | | a key after the prefix that opens the pane's scrollback in your editor (see [Editing the scrollback](#editing-the-scrollback)), e.g. `e` |
@@ -123,6 +120,12 @@ Set these in `~/.tmux.conf` above the plugin line, or live with `set -g`.
 
 A misspelled value shows a message listing the valid ones, and hintbar uses
 the default until it's fixed.
+
+The toggle key flips `@hintbar-line`; to drop the hint line for good, set
+`@hintbar-line off` instead. The key takes over whatever it did before and
+gets that back if you remove the option. If you've set `status-format[1]`
+yourself, hintbar leaves it alone and says so; `set -gu status-format[1]`
+and a reload (`prefix` + <kbd>r</kbd>) hand it back.
 
 ### Styles
 
@@ -180,42 +183,14 @@ Names a theme leaves out keep the terminal's colour.
 
 ### Paging
 
-The prefix row lists every stock binding, which is more than one line holds.
-So the hints that don't fit go on later pages: after the prefix, press
-<kbd>Tab</kbd> for the next page and <kbd>Shift</kbd>+<kbd>Tab</kbd> for the
-one before, as often as you like, then the key you were looking for. A
-`2/5 Tab` at the end of the line says which page is showing. Page 1 has
-the most-used keys. The next prefix opens on the page you left, so Tab
-always goes on from what's on screen.
-
-NORMAL's preview and the modes show their first page only, with a `…` when
-hints are hidden. `@hintbar-pages off` does the same for the prefix row.
-
-Tab and Shift+Tab are free after the prefix in stock tmux. hintbar binds
-them only while they're free or still its own, and a `bind` line in your
-keys file for either wins.
-
-### Hiding the hints
-
-Once the keys are second nature, you may want the room back. Pick a key to
-hide and show the hint line, then press it after the prefix:
-
-```tmux
-set -g @hintbar-toggle-key h
-```
-
-The key flips `@hintbar-line`, so to drop the hint line for good, put
-`set -g @hintbar-line off` in your config instead. Either way the status
-bar becomes a single line, with the mode badge, windows, markers and clock.
-
-Nothing is bound unless you set it. The key takes over whatever it did
-before, and gets that back if you remove the option; a `bind` line in your
-keys file for the same key wins.
-
-hintbar draws on tmux's second status line only while `status-format[1]`
-is tmux's own or hintbar's. If you've set it yourself, hintbar leaves it
-alone and says so; `set -gu status-format[1]` and a reload (`prefix` +
-<kbd>r</kbd>) hand it back.
+The prefix row lists every stock binding, more than one line holds, so the
+rest go on later pages: after the prefix, <kbd>Tab</kbd> and
+<kbd>Shift</kbd>+<kbd>Tab</kbd> page forward and back, and `2/5 Tab` at the
+end of the line says where you are. Page 1 has the most-used keys, and the
+next prefix opens on the page you left. NORMAL's preview and the modes show
+their first page only, with `…` when hints are hidden; `@hintbar-pages off`
+does the same for the prefix row. hintbar binds Tab and Shift+Tab only while
+they're free (as in stock tmux) or still its own.
 
 ### Editing the scrollback
 
@@ -229,10 +204,9 @@ scrolled back, else the bottom. Quit the editor to get back to the pane.
 set -g @hintbar-edit-key e
 ```
 
-Nothing is bound unless you set it, and `e` is free after the prefix in
-stock tmux. Unlike the toggle key, it only takes a key that's free, stock
-or still hintbar's, so a binding of your own stays; a `bind` line in your
-keys file for the same key wins too. The popup has a border and title on tmux 3.3 and newer.
+`e` is free after the prefix in stock tmux. Unlike the toggle key, it only
+takes a key that's free, stock or still hintbar's, so a binding of your own
+stays. The popup has a border and title on tmux 3.3 and newer.
 
 The editor is `$VISUAL`, else `$EDITOR`, else the first of nvim, vim, nano
 or vi you have. It has to run in the terminal: one that opens a window of its
@@ -262,8 +236,9 @@ bind M-h  FOCUS LEFT  select-pane -L
 Each `bind` line binds the key and shows it on the bar; the label is also the
 note `prefix` + <kbd>?</kbd> shows. Remove a line and the key gets back what
 it did before. `[+prefix]` adds to the default hints, replacing any default
-hint for a key you've used; `[prefix]` replaces them all.
-[`examples/remap.conf`](examples/remap.conf) is a short example, and
+hint for a key you've used; `[prefix]` replaces them all. A `bind` line
+also wins over the keys hintbar binds itself (Tab paging, the toggle and
+edit keys). [`examples/remap.conf`](examples/remap.conf) is a short example, and
 [`defaults.conf`](defaults.conf) the full stock set.
 
 <details>
@@ -325,12 +300,15 @@ lines a keys file uses.
 
 ### Markers by the clock
 
-`ZOOM` means a pane is zoomed (`prefix` + <kbd>z</kbd> again brings the
-others back), `SYNC` means what you type goes to every pane, `MARKED` means a
-pane is marked for `join-pane` and `swap-pane` (`prefix` + <kbd>M</kbd>
-clears it), and `MOUSE`, next to the clock, means mouse mode is on. The
-marked pane's own title bar says `MARKED` too, so you can tell which one it
-is.
+| marker | means | to clear it |
+| --- | --- | --- |
+| `ZOOM` | a pane is zoomed to fill the window | `prefix` + <kbd>z</kbd> |
+| `SYNC` | what you type goes to every pane | `setw synchronize-panes off` |
+| `MARK` | a pane is marked for `join-pane` and `swap-pane`; its title says `MARK` too | `prefix` + <kbd>M</kbd> |
+| `MOUSE` | mouse mode is on | `set mouse off` |
+
+The markers join the clock, so the right side grows leftward as they come
+on, its shapes facing left.
 
 ### Copying between tmux and other apps
 
@@ -378,8 +356,9 @@ settings stay until tmux restarts.
   parses keys files, `layout.py` computes the layouts, `style.py` builds the
   shapes, and `tmux.py` reads from and writes to tmux. Set `HINTBAR_DUMP` to
   a file in tmux's global environment to list every layout it computes.
-- Tested on tmux 3.2a, 3.4 and 3.7c, Python 3.9 to 3.11. On tmux 3.3+, pane borders
-  get arrows; on 3.7+, removing a `bind` line also restores the key's note.
+- Tested on tmux 3.2a, 3.4 and 3.7c; CI runs Python 3.8 and Ubuntu 24.04's
+  (3.12). On tmux 3.3+, pane borders get arrows; on 3.7+, removing a `bind`
+  line also restores the key's note.
 
 </details>
 
